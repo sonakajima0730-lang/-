@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>購入権利の抽選</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 50px;
+      background-color: #f9f9f9;
+    }
+    h1 {
+      margin-bottom: 30px;
+    }
+    .hidden {
+      display: none;
+    }
+    .lottery-box {
+      width: 200px;
+      height: 200px;
+      margin: 0 auto;
+      background: #d2691e;
+      border-radius: 15px;
+      position: relative;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      overflow: hidden;
+    }
+    .lottery-box:before {
+      content: '';
+      position: absolute;
+      width: 60px;
+      height: 20px;
+      top: -20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #8b4513;
+      border-radius: 5px;
+    }
+    #ticket {
+      position: absolute;
+      width: 120px;
+      height: 60px;
+      background: #fff;
+      border: 2px solid #333;
+      border-radius: 5px;
+      line-height: 60px;
+      text-align: center;
+      font-weight: bold;
+      font-size: 18px;
+      top: 100%;
+      left: 50%;
+      transform: translateX(-50%);
+      transition: top 1.2s ease;
+      user-select: none;
+    }
+    .center-ticket {
+      top: 70px !important;
+    }
+    #result {
+      margin-top: 30px;
+      font-size: 24px;
+      font-weight: bold;
+      visibility: hidden;
+    }
+    #next-message {
+      margin-top: 15px;
+      font-size: 18px;
+      opacity: 0;
+      transition: opacity 1s ease;
+      cursor: pointer;
+      user-select: none;
+    }
+    .shake {
+      animation: shake 0.5s;
+    }
+    @keyframes shake {
+      0% { transform: translate(1px, 1px) rotate(0deg); }
+      10% { transform: translate(-1px, -2px) rotate(-1deg); }
+      20% { transform: translate(-3px, 0px) rotate(1deg); }
+      30% { transform: translate(3px, 2px) rotate(0deg); }
+      40% { transform: translate(1px, -1px) rotate(1deg); }
+      50% { transform: translate(-1px, 2px) rotate(-1deg); }
+      60% { transform: translate(-3px, 1px) rotate(0deg); }
+      70% { transform: translate(3px, 1px) rotate(-1deg); }
+      80% { transform: translate(-1px, -1px) rotate(1deg); }
+      90% { transform: translate(1px, 2px) rotate(-1deg); }
+      100% { transform: translate(1px, -2px) rotate(-1deg); }
+    }
+    #loading {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: rgba(255,255,255,0.95);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      font-weight: bold;
+      visibility: hidden;
+      z-index: 100;
+    }
+    #spinner {
+      margin-top: 20px;
+      width: 50px;
+      height: 50px;
+      border: 6px solid #ccc;
+      border-top: 6px solid #333;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    #start-screen {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 200;
+    }
+    #start-screen button {
+      margin-top: 20px;
+      padding: 10px 20px;
+      font-size: 20px;
+      border: none;
+      border-radius: 8px;
+      background: #4CAF50;
+      color: white;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div id="start-screen">
+    <h1>購入権利の抽選へようこそ</h1>
+    <button onclick="startLottery()">スタート</button>
+  </div>
+
+  <h1>購入権利の抽選</h1>
+  <div class="lottery-box hidden" onclick="handleClick()">
+    🎟️ くじ箱
+    <div id="ticket">くじ</div>
+  </div>
+  <div id="result"></div>
+  <div id="next-message" onclick="goNext()">ここをクリックして次の抽選へ</div>
+
+  <div id="loading">
+    ただいま次の抽選の準備中...
+    <div id="spinner"></div>
+  </div>
+
+  <audio id="drawSound" src="https://www.soundjay.com/button/beep-07.wav"></audio>
+  <audio id="winSound" src="https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3"></audio>
+  <audio id="loseSound" src="https://www.soundjay.com/button/beep-09.wav"></audio>
+
+  <script>
+    let attemptCount = 0;
+    let inProgress = false; // 描画・結果表示などの進行中フラグ
+    let ended = false;
+
+    function startLottery() {
+      document.getElementById("start-screen").style.display = "none";
+      document.querySelector(".lottery-box").classList.remove("hidden");
+    }
+
+    function handleClick() {
+      if (ended || inProgress) return; // 終了済み、進行中は無視
+      drawLottery(); // ワンクリックで描画→結果表示まで自動で進む
+    }
+
+    function drawLottery() {
+      inProgress = true;
+      attemptCount++;
+      const box = document.querySelector(".lottery-box");
+      const ticket = document.getElementById("ticket");
+      const drawSound = document.getElementById("drawSound");
+      const resultDiv = document.getElementById("result");
+      const nextMessage = document.getElementById("next-message");
+
+      // 初期クリア
+      resultDiv.style.visibility = "hidden";
+      nextMessage.style.opacity = 0;
+      ticket.innerText = "くじ"; // 降りてくる間は結果が見えないように
+
+      // サウンド・振動演出
+      box.classList.add("shake");
+      drawSound.play();
+
+      // 振動終了後に紙が中央に来る演出
+      setTimeout(() => {
+        box.classList.remove("shake");
+        // 記録だけ先にセット（表示はまだしない）
+        ticket.dataset.status = (attemptCount === 5) ? "win" : "lose";
+        ticket.classList.add("center-ticket");
+
+        // 中央で停止してから少し間を置き、その後に結果を表示
+        setTimeout(() => {
+          showResult();
+        }, 600); // 中央での間（緊張感）
+
+      }, 700); // 箱を振る時間
+    }
+
+    function showResult() {
+      const ticket = document.getElementById("ticket");
+      const resultDiv = document.getElementById("result");
+      const nextMessage = document.getElementById("next-message");
+      const winSound = document.getElementById("winSound");
+      const loseSound = document.getElementById("loseSound");
+
+      // 表示は中央停止の後に一括で行う
+      if (ticket.dataset.status === "win") {
+        // 当たり
+        resultDiv.innerText = "🎉 当たり！購入権利を獲得しました！";
+        ticket.innerText = "当たり!";
+        resultDiv.style.visibility = "visible";
+        winSound.play();
+        // 抽選終了
+        inProgress = false;
+        ended = true;
+      } else {
+        // はずれ
+        resultDiv.innerText = "❌ はずれでした。";
+        ticket.innerText = "はずれ"; // 中央に残る表示
+        resultDiv.style.visibility = "visible";
+        loseSound.play();
+
+        // フェードインで次への案内を表示（少し遅らせて緊張感）
+        setTimeout(() => {
+          nextMessage.style.opacity = 1;
+        }, 800);
+
+        // はずれの場合は次の操作（クリック）を待つ状態にする。
+        // inProgress は true のままにして、次へ押下でロード→リセットへ進む。
+      }
+    }
+
+    function goNext() {
+      if (ended) return;
+      const resultDiv = document.getElementById("result");
+      const nextMessage = document.getElementById("next-message");
+      const loading = document.getElementById("loading");
+
+      // 結果文言は非表示にしてロードへ
+      resultDiv.style.visibility = "hidden";
+      nextMessage.style.opacity = 0;
+      loading.style.visibility = "visible";
+
+      // ロード表示（長め）
+      setTimeout(() => {
+        loading.style.visibility = "hidden";
+        // リセットして次の抽選が可能に
+        resetTicket();
+        inProgress = false;
+      }, 9000); // 9秒のロード表示
+    }
+
+    function resetTicket() {
+      const ticket = document.getElementById("ticket");
+      ticket.innerText = "くじ";
+      ticket.style.background = "#fff";
+      ticket.classList.remove("center-ticket");
+      ticket.removeAttribute('data-status');
+      document.getElementById("result").style.visibility = "hidden";
+      document.getElementById("next-message").style.opacity = 0;
+    }
+  </script>
+</body>
+</html>
